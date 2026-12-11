@@ -126,7 +126,7 @@ EOF
             script {
               def HEALTH_URL = "https://api.royawl.com/api/system/healthcheck/recommendation"
               
-              retry(10) {
+              retry(20) {
                 sleep 15
                 echo "Hitting Health Check Endpoint..."
                 def response = sh(script: "curl -s -k --max-time 10 --resolve api.royawl.com:443:\${REMOTE_IP} ${HEALTH_URL} || echo 'failed'", returnStdout: true).trim()
