@@ -124,15 +124,13 @@ EOF
         stage('Health Check') {
           steps {
             script {
+              // Health check goes through the public domain (Cloudflare), like real clients: no IP, --resolve or ssh.
               def HEALTH_URL = "https://api.royawl.com/api/system/healthcheck/recommendation"
-              
               retry(20) {
                 sleep 15
-                echo "Hitting Health Check Endpoint..."
-                def response = sh(script: "curl -s -k --max-time 10 --resolve api.royawl.com:443:\${REMOTE_IP} ${HEALTH_URL} || echo 'failed'", returnStdout: true).trim()
-                
+                def response = sh(script: "curl -s --max-time 10 ${HEALTH_URL} || echo 'failed'", returnStdout: true).trim()
                 if (!response.contains('"success":true') && !response.contains('"success" : true')) {
-                  error "App health check failed! Forcing rollback transition."
+                  error "App not healthy yet at ${HEALTH_URL}. Check logs on server."
                 }
               }
             }
