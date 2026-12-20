@@ -73,10 +73,11 @@ EOF
               ssh -T -o StrictHostKeyChecking=no ${env.SSH_USER}@${REMOTE_IP} << 'EOF'
 
                   
-                  # Eureka login: root-only files in /etc/royawl/eureka on the server, put there
-                  # by hand once (never in Jenkins). Bind-mounted as files - if one is missing,
-                  # docker would create a directory in its place, so stop here.
-                  sudo test -s /etc/royawl/eureka/EUREKA_USERNAME && sudo test -s /etc/royawl/eureka/EUREKA_PASSWORD || { echo "Missing /etc/royawl/eureka/EUREKA_*"; exit 1; }
+                  # Jasypt master password: root-only /etc/royawl/jasypt.key on the server
+                  # (never in Jenkins); it decrypts the ENC(...) values in the properties, the
+                  # Eureka login among them. Bind-mounted as a file - if it's missing, docker
+                  # would create a directory in its place, so stop here.
+                  sudo test -s /etc/royawl/jasypt.key || { echo "Missing /etc/royawl/jasypt.key"; exit 1; }
 
                   # 3. BRING DOWN BOTH CONTAINERS
                   echo "Stopping and removing existing instances..."
@@ -96,8 +97,7 @@ EOF
                       -e SPRING_PROFILES_ACTIVE=prod \\
                       -e SPRING_OUTPUT_ANSI_ENABLED=NEVER \\
                       -e SERVER_PORT=9081 \\
-                      -v /etc/royawl/eureka/EUREKA_USERNAME:/run/secrets/royawl/EUREKA_USERNAME:ro \\
-                      -v /etc/royawl/eureka/EUREKA_PASSWORD:/run/secrets/royawl/EUREKA_PASSWORD:ro \\
+                      -v /etc/royawl/jasypt.key:/run/secrets/royawl/jasypt.encryptor.password:ro \\
                       ${IMAGE_NAME}
 
                   echo "Starting Instance 2 on Port 9082..."
@@ -112,8 +112,7 @@ EOF
                       -e SPRING_PROFILES_ACTIVE=prod \\
                       -e SPRING_OUTPUT_ANSI_ENABLED=NEVER \\
                       -e SERVER_PORT=9082 \\
-                      -v /etc/royawl/eureka/EUREKA_USERNAME:/run/secrets/royawl/EUREKA_USERNAME:ro \\
-                      -v /etc/royawl/eureka/EUREKA_PASSWORD:/run/secrets/royawl/EUREKA_PASSWORD:ro \\
+                      -v /etc/royawl/jasypt.key:/run/secrets/royawl/jasypt.encryptor.password:ro \\
                       ${IMAGE_NAME}
                       
 EOF
@@ -150,15 +149,15 @@ EOF
           ssh -T -o StrictHostKeyChecking=no ${env.SSH_USER}@${REMOTE_IP} << 'EOF'
               if docker images | grep -q "backup-stable"; then
                   echo "Reverting production instances to backup-stable image..."
-                  # The Eureka login comes from the server's files through the
-                  # SPRING_CONFIG_IMPORT env var, so an older image works too.
+                  # The Jasypt key comes in through the SPRING_CONFIG_IMPORT env var
+                  # (config tree), so an older image gets it too.
                   
                   docker rm -f ${APP_NAME}-1 2>/dev/null || true
                   docker rm -f ${APP_NAME}-2 2>/dev/null || true
                   
-                  docker run -d --name ${APP_NAME}-1 --memory 2g --memory-swap 2g --restart unless-stopped --network royawl-bridge --add-host=host.docker.internal:host-gateway -v /home/ubuntu/documents/royawl:/app/data/royawl -v /home/ubuntu/config/royawl-recommendation-service/log4j2.xml:/config/log4j2.xml -e LOG4J2_CONFIG=/config/log4j2.xml -e SPRING_PROFILES_ACTIVE=prod -e SPRING_OUTPUT_ANSI_ENABLED=NEVER -e SERVER_PORT=9081 -v /etc/royawl/eureka/EUREKA_USERNAME:/run/secrets/royawl/EUREKA_USERNAME:ro -v /etc/royawl/eureka/EUREKA_PASSWORD:/run/secrets/royawl/EUREKA_PASSWORD:ro -e SPRING_CONFIG_IMPORT=configtree:/run/secrets/royawl/ ${BACKUP_IMAGE}
+                  docker run -d --name ${APP_NAME}-1 --memory 2g --memory-swap 2g --restart unless-stopped --network royawl-bridge --add-host=host.docker.internal:host-gateway -v /home/ubuntu/documents/royawl:/app/data/royawl -v /home/ubuntu/config/royawl-recommendation-service/log4j2.xml:/config/log4j2.xml -e LOG4J2_CONFIG=/config/log4j2.xml -e SPRING_PROFILES_ACTIVE=prod -e SPRING_OUTPUT_ANSI_ENABLED=NEVER -e SERVER_PORT=9081 -v /etc/royawl/jasypt.key:/run/secrets/royawl/jasypt.encryptor.password:ro -e SPRING_CONFIG_IMPORT=configtree:/run/secrets/royawl/ ${BACKUP_IMAGE}
                   
-                  docker run -d --name ${APP_NAME}-2 --memory 2g --memory-swap 2g --restart unless-stopped --network royawl-bridge --add-host=host.docker.internal:host-gateway -v /home/ubuntu/documents/royawl:/app/data/royawl -v /home/ubuntu/config/royawl-recommendation-service/log4j2.xml:/config/log4j2.xml -e LOG4J2_CONFIG=/config/log4j2.xml -e SPRING_PROFILES_ACTIVE=prod -e SPRING_OUTPUT_ANSI_ENABLED=NEVER -e SERVER_PORT=9082 -v /etc/royawl/eureka/EUREKA_USERNAME:/run/secrets/royawl/EUREKA_USERNAME:ro -v /etc/royawl/eureka/EUREKA_PASSWORD:/run/secrets/royawl/EUREKA_PASSWORD:ro -e SPRING_CONFIG_IMPORT=configtree:/run/secrets/royawl/ ${BACKUP_IMAGE}
+                  docker run -d --name ${APP_NAME}-2 --memory 2g --memory-swap 2g --restart unless-stopped --network royawl-bridge --add-host=host.docker.internal:host-gateway -v /home/ubuntu/documents/royawl:/app/data/royawl -v /home/ubuntu/config/royawl-recommendation-service/log4j2.xml:/config/log4j2.xml -e LOG4J2_CONFIG=/config/log4j2.xml -e SPRING_PROFILES_ACTIVE=prod -e SPRING_OUTPUT_ANSI_ENABLED=NEVER -e SERVER_PORT=9082 -v /etc/royawl/jasypt.key:/run/secrets/royawl/jasypt.encryptor.password:ro -e SPRING_CONFIG_IMPORT=configtree:/run/secrets/royawl/ ${BACKUP_IMAGE}
                   
                   echo "Rollback complete. Production has recovered to previous stable state."
               else
